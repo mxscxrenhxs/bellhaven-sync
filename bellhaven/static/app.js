@@ -1,11 +1,11 @@
-/* Three small helpers. The page also works with this file turned off: every button is a normal form button. */
+/* A few small helpers. The page also works with this file turned off: every button is a normal form button. */
 (function () {
   var root = document.documentElement;
   var HOLD = 750; // milliseconds, same as --hold in app.css
 
   // Hold to approve. Approving writes to the CRM, so a stray click must not be enough.
   document.querySelectorAll('.yes-btn').forEach(function (button) {
-    var form = button.form, panel = button.closest('.finding'), hint = panel.querySelector('.hint');
+    var form = button.form, panel = document.querySelector('.work'), hint = panel.querySelector('.hint');
     var timer = 0, sent = false;
 
     function lock() {
@@ -18,6 +18,9 @@
     function start() {
       if (timer || sent) return;
       hint.textContent = 'Keep holding. Let go to cancel.';
+      panel.classList.add('fresh');   // start the fill from empty, even right after letting go
+      void button.offsetWidth;
+      panel.classList.remove('fresh');
       panel.classList.add('holding');
       timer = setTimeout(function () { timer = 0; lock(); form.submit(); }, HOLD);
     }
@@ -28,7 +31,10 @@
       panel.classList.remove('holding');
       hint.textContent = 'You let go early, so nothing was written.';
     }
-    button.addEventListener('pointerdown', function (e) { if (e.button === 0) start(); });
+    button.addEventListener('pointerdown', function (e) {
+      if (button.hasPointerCapture(e.pointerId)) button.releasePointerCapture(e.pointerId);   // so sliding a finger off cancels
+      if (e.button === 0) start();
+    });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
       button.addEventListener(name, stop);
     });
@@ -54,7 +60,14 @@
     var button = scan.querySelector('button');
     button.setAttribute('aria-disabled', 'true');
     button.textContent = 'Scanning';
-    setTimeout(function () { root.classList.add('scanning'); }, 150);
+    setTimeout(function () { root.classList.add('scanning'); }, 300);
+  });
+
+  // Left and right arrows walk through the findings.
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    var link = e.key === 'ArrowLeft' ? document.querySelector('[rel=prev]') : e.key === 'ArrowRight' ? document.querySelector('[rel=next]') : null;
+    if (link && !document.querySelector('.holding')) link.click();
   });
 
   // Coming back with the browser's Back button must not show a half-pressed page.

@@ -16,13 +16,14 @@ LABELS = {"parent_id": "Parent", "name": "Name", "billing_street": "Street", "bi
           "duplicate_of_account": "Duplicate of", "chow_current_account": "Change of ownership link"}
 
 STATIC = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8", "lora.woff2": "font/woff2", "work-sans.woff2": "font/woff2"}
-ICONS = """<svg class="icons" aria-hidden="true"><symbol id="home" viewBox="0 0 42 42"><path d="M20 2.6c9.4-.7 18.600 6.700 19.300 17.300.7 10.200-6.500 18.700-17.400 19.500C11.600 40.100 3.200 33 2.700 22.300 2.200 11.700 10 3.400 20 2.600Z" fill="#f0e9d9" stroke="#37171a" stroke-width="2"/><path d="M12.500 31V14.500l9-3V31M21.500 18.500l8 1V31M10 31h22" fill="#fff" stroke="#37171a" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round"/><path d="M15.500 17.500h2.800v3h-2.800zM15.500 24h2.800v3h-2.800zM24.300 23h2.600v3h-2.600z" fill="#ca3051"/></symbol>
-<symbol id="arrow" viewBox="0 0 34 24"><path d="M2 12.500c9-1.500 19-1 29-.5M23 4.500c2 3.500 4.500 6 8.500 7.500-4 1.500-7 4-9 7.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>"""
-TILE = '<div class="tile %s"%s><svg aria-hidden="true"><use href="#home"/></svg><div class="names">%s</div></div>'
 
 
 def ordered(rows):
     return sorted(rows, key=lambda r: (KINDS.index(r["kind"]), r["title"]))
+
+
+def sentence(text):
+    return text[:1].upper() + text[1:]
 
 
 class App:
@@ -42,24 +43,23 @@ class App:
         if v == "NEW":
             return "the new account created above"
         if v in self.names:
-            return '%s <span class="now">(%s)</span>' % (escape(self.names[v]), escape(v))
-        return escape(str(v)) if v else '<span class="now">blank</span>'
+            return '%s <span class="id">%s</span>' % (escape(self.names[v]), escape(v))
+        return escape(str(v)) if v else "blank"
 
     # ---- pieces ---------------------------------------------------------------------------------
 
     def changes(self, step):
         create = step["op"] == "create"
-        rows = "".join('<tr><td>%s</td>%s<td class="to">%s</td></tr>' % (
-            LABELS[k], "" if create else '<td class="now">%s</td>' % self.value(step["before"].get(k)), self.value(v))
+        rows = "".join('<tr><td>%s</td><td><span class="new">%s</span>%s</td></tr>' % (
+            LABELS[k], self.value(v), '<span class="old">was %s</span>' % escape(self.names.get(step["before"][k], str(step["before"][k]))) if not create and step["before"].get(k) else "")
             for k, v in step["set"].items())
-        head = "Create a new account" if create else "Update %s (%s)" % (escape(step["name"]), step["account_id"])
-        cols = "<th></th><th>New account</th>" if create else "<th></th><th>Now</th><th>After</th>"
-        return "<h3>%s</h3><div class=scroll><table><tr>%s</tr>%s</table></div>" % (head, cols, rows)
+        head = "Creates a new account" if create else 'Updates %s <span class="id">%s</span>' % (escape(step["name"]), step["account_id"])
+        return "<h2>%s</h2><table>%s</table>" % (head, rows)
 
     def evidence(self, items, left, right):
-        mark = {True: '<span class="same">✓ Same</span>', False: '<span class="diff">≠ Different</span>', "wording": '<span class="word">≈ Worded differently</span>', None: ""}
-        rows = "".join("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (escape(a), escape(b), escape(c), mark[ok]) for a, b, c, ok in items)
-        return "<h3>Evidence</h3><div class=scroll><table><tr><th></th><th>%s</th><th>%s</th><th></th></tr>%s</table></div>" % (left, right, rows)
+        mark = {True: ("", "Same"), False: (" no", "Different"), "wording": ("", "Reworded"), None: ("", "")}
+        rows = "".join('<tr><td>%s</td><td>%s</td><td>%s</td><td class="result%s">%s</td></tr>' % (escape(a), escape(b), escape(c), *mark[ok]) for a, b, c, ok in items)
+        return '<h2>Evidence</h2><div class="scroll"><table><tr><th></th><th>%s</th><th>%s</th><th></th></tr>%s</table></div>' % (left, right, rows)
 
     def picture(self, p, status):
         """Draw what an approval does: which parent the account sits under now, and where it ends up. app.css moves the pieces."""
@@ -67,10 +67,9 @@ class App:
         made = step["set"] if step["op"] == "create" else {}
 
         def tile(name, note, look="", then=""):
-            text = "<div>%s<small>%s</small></div>" % (escape(name), escape(note))
-            if then:
-                text = '<div class="was">%s</div><div class="becomes">%s</div>' % (text, "<div>%s<small>%s</small></div>" % (escape(then), escape(note)))
-            return TILE % (look, ' aria-hidden="true"' if look == "copy mover" else "", text)
+            text = "<div%s>%s<small>%s</small></div>"
+            words = text % (' class="was"' if then else "", escape(name), escape(note)) + (text % (' class="becomes"', escape(then), escape(note)) if then else "")
+            return '<div class="tile %s"%s>%s</div>' % (look, ' aria-hidden="true"' if look == "copy mover" else "", words)
 
         def lane(head, note, inside, home=False):
             return '<div class="lane%s"><header>%s<small>%s</small></header><div class="spot">%s</div></div>' % (" home" if home else "", escape(head), escape(note), inside)
@@ -83,7 +82,7 @@ class App:
 
         # What the two sides are called while waiting, once approved, and once rejected.
         was, will = {"applied": ("before", "now"), "rejected": ("now", "proposed")}.get(status, ("now", "after you approve"))
-        slot, joint = '<div class="slot"></div>', '<svg aria-hidden="true"><use href="#arrow"/></svg>'
+        slot, joint = '<div class="slot"></div>', ""   # no joint means the left side points into the right one
         link = '<div class="link"></div>'
         if kind == "Wrong parent":
             now, name = step["before"].get("parent_id"), step["before"].get("name") or step["name"]
@@ -107,9 +106,9 @@ class App:
             before, after = step["before"].get(field) or "Blank", step["set"][field]
             left = lane("%s %s" % (LABELS[field], was), "In the CRM", tile(before, "" if field == "name" else step["name"]))
             right = lane("%s %s" % (LABELS[field], will), "In the CRM" if status == "applied" else "From the review" if kind == "Not on website" else "From the website", slot + tile(after, "" if field == "name" else step["name"], "born"), kind != "Not on website")
-        return '<div class="map%s">%s<div class="joint">%s</div>%s</div>' % (" done" if status == "applied" else "", left, joint, right)
+        return '<div class="map%s%s">%s%s%s</div>' % ("" if joint else " moves", " done" if status == "applied" else "", left, joint, right)
 
-    def card(self, row, pending, walk=""):
+    def card(self, row, pending):
         p, key = json.loads(row["payload"]), escape(row["key"], quote=True)
         links = ""
         if p["url"]:
@@ -117,28 +116,31 @@ class App:
         for label, acct in (("CRM account", p["account_id"]), ("New CRM account", row["created_id"])):
             if acct and acct != "?":
                 links += '<a href="%s" target="_blank">%s</a>' % (escape(self.crm_url(acct), quote=True), label)
-        out = '<article class="finding"><div class="meta"><span class="kind">%s</span><span class="tag %s">%s</span>%s</div><h2>%s</h2><p>%s</p>' % (
-            escape(p["kind"]), p["confidence"].split()[0], {"High": "Strong evidence"}.get(p["confidence"], p["confidence"]), walk,
-            escape(p["title"]), escape(p["why"]))
-        if row["error"]:
-            out += '<div class="flash bad">%s</div>' % escape(row["error"])
+        name, _, does = p["title"].partition(": ")
+        # Only say something about confidence when the reviewer should slow down.
+        check = "" if p["confidence"] == "High" else ' <span class="check">%s.</span>' % escape(p["confidence"])
+        out = '<div class="top"><h1>%s</h1><div class="links">%s</div></div><p class="does">%s</p><p>%s%s</p>' % (
+            escape(name), links, escape(sentence(does)), escape(p["why"]), check)
         out += self.picture(p, row["status"])
         if p["kind"] == "Change of ownership":
-            out += '<div class="rule"><b>Billing rule:</b> this account has revenue history and money owed, so it keeps its parent. %s</div>' % (
-                "Approving creates a new account under Bellhaven and links the old one to it." if len(p["steps"]) > 1 else "Approving only links it to the account that already exists.")
-        out += self.evidence(p["evidence"], *(("Account to keep", "Copy to close") if p["kind"] == "Duplicate" else ("Website", "CRM account")))
-        out += "".join(self.changes(s) for s in p["steps"])
-        out += '<div class="links">%s</div>' % links
+            out += '<p class="rule"><b>Billing rule:</b> it has revenue history and still owes money, so the old account keeps its parent. %s</p>' % (
+                "The new account carries on under Bellhaven." if len(p["steps"]) > 1 else "The new owner's account already exists, so this only adds the link.")
+        sides = ("Account to keep", "Copy to close") if p["kind"] == "Duplicate" else ("Website", "CRM account")
+        out += '<div class="facts"><section class="evidence">%s</section><section class="writes">%s</section></div>' % (
+            self.evidence(p["evidence"], *sides), "".join(self.changes(s) for s in p["steps"]))
         if pending:
             hidden = '<input type="hidden" name="key" value="%s"><input type="hidden" name="seen" value="%s">' % (key, revision(row))
-            out += ('<div class="act"><form method="post" action="/approve">%s<button class="yes-btn"><span class="plain">Approve</span><span class="held">Hold to approve</span>'
-                    '<span class="rest"> and write</span></button></form>'
-                    '<form method="post" action="/reject">%s<input type="text" name="reason" placeholder="Reason (optional)" aria-label="Reason for rejecting">'
-                    '<button class="no-btn">Reject</button></form><div class="hint" role="status">Nothing changes in the CRM until you approve.</div></div>' % (hidden, hidden))
+            act = ('<div class="act"><form method="post" action="/approve">%s<button class="yes-btn"><span class="plain">Approve</span><span class="held">Hold to approve</span>'
+                   '<span class="rest"> and write</span></button></form>'
+                   '<form method="post" action="/reject">%s<input type="text" name="reason" placeholder="Reason (optional)" aria-label="Reason for rejecting">'
+                   '<button class="no-btn">Reject</button></form><div class="hint" role="status">Nothing changes in the CRM until you approve.</div></div>' % (hidden, hidden))
+            if row["error"]:
+                out = '<p class="check" style="margin-bottom:12px">%s</p>' % escape(row["error"]) + out
         else:
             verdict = "Approved, written and read back" if row["status"] == "applied" else "Rejected"
-            out += '<p class="verdict"><b>%s</b> on %s%s</p>' % (verdict, row["decided_at"], ". Reason: " + escape(row["reason"]) if row["reason"] else "")
-        return out + "</article>"
+            out += '<p class="verdict"><b>%s</b> on %s%s</p>' % (verdict, row["decided_at"][:16], ". Reason: " + escape(row["reason"]) if row["reason"] else "")
+            act = ""
+        return '<main class="page">%s</main>%s' % (out, act)
 
     # ---- page -----------------------------------------------------------------------------------
 
@@ -151,66 +153,59 @@ class App:
         confirmed = json.loads(last["confirmed"]) if last else []
         tabs = [("review", "To review", len(pending)), ("applied", "Approved", len(applied)), ("rejected", "Rejected", len(rejected)),
                 ("confirmed", "Already correct", len(confirmed))]
-        nav = "".join('<a href="/?tab=%s"%s><span class="t">%s %d</span></a>' % (
-            t, ' class="on" aria-current="page"><span class="pill"></span' if t == tab else "", label, n) for t, label, n in tabs)
-        left, total = len(pending), len(pending) + len(applied) + len(rejected)
-        head = "%d finding%s to review" % (left, "" if left == 1 else "s") if left else "Every finding is decided" if total else "No findings yet"
-        scanned = ""
-        body = ""
-        if last:
-            scanned = "<p>Last scan %s. %d website communities, %d CRM accounts, %d new, %d already decided.</p>" % (
-                last["at"][:16], last["communities"], last["accounts"], last["new"], last["already_decided"])
-            for w in json.loads(last["warnings"]):
-                body += '<div class="flash bad">%s</div>' % escape(w)
-        meter = '<i class="yes"></i>' * len(applied) + '<i class="no"></i>' * len(rejected) + "<i></i>" * left
-        meter = ('<div><div class="meter" aria-hidden="true">%s</div><div class="key"><span><i class="yes"></i>%d approved</span>'
-                 '<span><i class="no"></i>%d rejected</span><span><i></i>%d waiting</span></div></div>' % (meter, len(applied), len(rejected), left)) if total else ""
+        total = len(pending) + len(applied) + len(rejected)
+        notes = "".join('<div class="flash bad">%s</div>' % escape(w) for w in json.loads(last["warnings"])) if last else ""
         if flash:
-            link = ' <a href="%s" target="_blank">See it in the CRM</a>' % escape(self.crm_url(done), quote=True) if done else ""
-            body += '<div class="flash%s" role="status">%s%s</div>' % (" bad" if bad else "", escape(flash), link)
-        skeleton = ('<div class="finding skeleton" aria-hidden="true"><div style="width:30%"></div><div style="width:70%;height:32px"></div>'
-                    '<div class="pic"></div><div></div><div></div><div style="width:80%"></div></div>')
+            link = '<a class="button" href="%s" target="_blank">See it in the CRM</a>' % escape(self.crm_url(done), quote=True) if done else ""
+            notes += '<div class="flash%s" role="status"><span>%s</span>%s</div>' % (" bad" if bad else "", escape(flash), link)
+        kinds = walk = ""
         if tab == "confirmed":
-            rows = "".join('<tr><td style="width:auto;color:inherit"><a href="%s" target="_blank">%s</a></td><td>%s</td></tr>' % (
+            rows = "".join('<tr><td><a href="%s" target="_blank">%s</a></td><td>%s</td></tr>' % (
                 escape(self.crm_url(c["account_id"]), quote=True), escape(c["name"]),
-                "website and CRM differ on: " + escape(", ".join(c["differs"]).lower()) if c["differs"] else '<span class="same">✓ Everything matches</span>')
+                "Website and CRM differ on " + escape(" and ".join(c["differs"]).lower()) if c["differs"] else '<span class="id">Everything matches</span>')
                 for c in confirmed)
-            body += (skeleton + '<div class="finding plainpage"><h2>Right account, right parent, right name</h2><p>No change needed. Phone and administrator differences are '
-                     'listed for information only, because the CRM may hold a direct line.</p><div class=scroll><table>%s</table></div></div>' % rows)
+            main = ('<main class="page"><h1>Already correct</h1><p class="does">Right account, right parent, right name</p><p>No change needed. Phone and administrator '
+                    'differences are listed for information only, because the CRM may hold a direct line.</p><table class="plain-list">%s</table></main>' % rows)
         else:
             rows = ordered({"applied": applied, "rejected": rejected}.get(tab, pending))
             # Show the finding asked for. If it's gone, show the first of its kind, then the first of all.
             now = next((r for r in rows if r["key"] == key), None) or next((r for r in rows if r["kind"] == kind), None) or (rows[0] if rows else None)
-            side = ""
             for k in KINDS:
                 group = [r for r in rows if r["kind"] == k]
                 if not group:
                     continue
                 on = k == now["kind"]
-                side += '<a class="group%s" href="/?tab=%s&amp;kind=%s">%s <span>%d</span></a>' % (" on" if on else "", tab, quote(k), k, len(group))
+                kinds += '<a class="group%s" href="/?tab=%s&amp;kind=%s">%s <span>%d</span></a>' % (" on" if on else "", tab, quote(k), k, len(group))
                 if on:
-                    side += "<ul>%s</ul>" % "".join('<li><a href="%s"%s><span class="t">%s</span></a></li>' % (
-                        self.link(tab, r), ' class="on" aria-current="true"><span class="pill"></span' if r is now else "", escape(r["title"].split(":")[0])) for r in group)
+                    kinds += "<ul>%s</ul>" % "".join('<li><a href="%s"%s</a></li>' % (
+                        self.link(tab, r), (' class="on" aria-current="true"><i class="mark"></i><span class="t">%s</span>' if r is now else ">%s") % escape(r["title"].split(":")[0])) for r in group)
             if now:
                 i = rows.index(now)
-                walk = '<nav class="walk" aria-label="Findings">%s<span>%d of %d</span>%s</nav>' % (
-                    '<a href="%s">Previous</a>' % self.link(tab, rows[i - 1]) if i else "", i + 1, len(rows),
-                    '<a href="%s">Next</a>' % self.link(tab, rows[i + 1]) if i + 1 < len(rows) else "")
-                main = self.card(now, tab == "review", walk)
+                walk = '<nav class="walk" aria-label="Findings">%s%s<span>%d of %d</span></nav>' % (
+                    '<a rel="prev" href="%s"><kbd>←</kbd>Previous</a>' % self.link(tab, rows[i - 1]) if i else "",
+                    '<a rel="next" href="%s">Next<kbd>→</kbd></a>' % self.link(tab, rows[i + 1]) if i + 1 < len(rows) else "", i + 1, len(rows))
+                main = self.card(now, tab == "review")
             else:
-                main = '<div class="finding empty"><h2>%s</h2><p>%s</p></div>' % (
+                main = '<main class="page empty"><h1>%s</h1><p>%s</p></main>' % (
                     ("Nothing waiting for you", "New findings from the next scan will show up here.") if tab == "review" else ("Nothing here yet", "Decisions you make will be listed here."))
-            body += '<div class="cols"><nav class="side" aria-label="Kinds of finding">%s</nav><main>%s%s</main></div>' % (side, skeleton, main)
+        menu = "".join('<a class="tab%s" href="/?tab=%s" aria-label="%s %d"%s>%s</a>%s' % (
+            " on" if t == tab else "", t, label, n, ' aria-current="page"' if t == tab else "",
+            '<i class="mark"></i><span class="t">%s</span><span>%d</span>' % (label, n) if t == tab == "confirmed" else "%s <span>%d</span>" % (label, n),
+            '<div class="kinds">%s</div>' % kinds if t == tab and kinds else "") for t, label, n in tabs)
+        meter = '<i class="yes"></i>' * len(applied) + '<i class="no"></i>' * len(rejected) + "<i></i>" * len(pending)
+        meter = '<div class="done-so-far">%d of %d decided<div class="meter" aria-hidden="true">%s</div></div>' % (len(applied) + len(rejected), total, meter) if total else ""
+        when = '<span class="when">Last scan %s. %d communities, %d accounts.</span>' % (last["at"][:16], last["communities"], last["accounts"]) if last else ""
+        skeleton = ('<div class="page skeleton" aria-hidden="true"><div style="width:38%;height:28px"></div><div style="width:22%"></div><div style="width:64%"></div>'
+                    '<div class="pic"></div><div></div><div></div><div></div><div style="width:70%"></div></div>')
         banner = '<div class="practice">Practice copy. Nothing you click here touches the real CRM.</div>' if self.practice else ""
         return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                 '<title>Bellhaven Sync</title><script>document.documentElement.className="js"</script>'
                 '<style>@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}</style>'
                 '<link rel="preload" href="/static/lora.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/static/work-sans.woff2" as="font" type="font/woff2" crossorigin>'
-                '<link rel="stylesheet" href="/static/app.css"></head><body>' + ICONS + banner +
-                '<header class="top"><div class="in bar"><b>Bellhaven Sync</b><nav class="tabs" aria-label="Decisions">' + nav + '</nav>'
-                '<form method="post" action="/scan"><button class="scan-btn">Scan again</button></form></div>'
-                '<div class="in status"><div><h1>' + head + "</h1>" + scanned + "</div>" + meter + "</div></header>"
-                '<div class="wrap">' + body + '</div><script src="/static/app.js"></script></body></html>')
+                '<link rel="stylesheet" href="/static/app.css"></head><body>'
+                '<div class="rail"><b>Bellhaven Sync</b><nav class="menu" aria-label="Decisions">' + menu + "</nav>" + meter + "</div>"
+                '<div class="work">' + banner + '<div class="bar">' + walk + '<form method="post" action="/scan">' + when + '<button class="scan-btn">Scan again</button></form></div>'
+                + notes + skeleton + main + '</div><script src="/static/app.js"></script></body></html>')
 
     def after(self, key):
         """Where to go once this one is decided: the next of the same kind, then the next of any kind."""
