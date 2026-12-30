@@ -1,0 +1,2 @@
+Lora and Work Sans, from Google Fonts. Both use the SIL Open Font License 1.1 (https://openfontlicense.org).
+They are kept here so the page looks the same without an internet connection.

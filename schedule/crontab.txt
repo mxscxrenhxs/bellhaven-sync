@@ -1,0 +1,4 @@
+# Every morning at 6:17, look for ownership changes and queue them for review.
+# A scan only reads the website and CRM. It can't write to the CRM, so it is safe to run unattended.
+# Install: change the path below, then run `crontab -e` and paste the last line.
+17 6 * * * cd "/path/to/bellhaven-sync" && /usr/bin/python3 run.py scan >> data/scan.log 2>&1
