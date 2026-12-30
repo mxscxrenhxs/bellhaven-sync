@@ -132,7 +132,10 @@ td:first-child{width:140px;color:var(--muted)}
 .js .plain,html:not(.js) .held,html:not(.js) .hint{display:none}
 
 .flash{border-radius:14px;padding:14px 18px;margin-bottom:18px;background:var(--ok-bg);color:var(--ok);font-weight:600}
-.flash.bad{background:var(--bad-bg);color:var(--accent-dark)} .flash a{color:inherit;margin-left:6px}
+.flash.bad{background:var(--bad-bg);color:var(--accent-dark)} 
+.flash{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.flash a{background:var(--ok);color:var(--white);padding:11px 20px;border-radius:12px;text-decoration:none}
+@media(hover:hover){.flash a:hover{background:#155234}}
 .finding .flash{margin:16px 0 0}
 .finding.plainpage{padding-bottom:24px} .plainpage .scroll{margin-top:14px}
 .empty{text-align:center;padding:64px 24px} .empty p{margin:auto}
